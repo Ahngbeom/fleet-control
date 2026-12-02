@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package fleet.v1;
+
+option go_package = "github.com/Ahngbeom/fleet-control/gen/fleet/v1;fleetv1";
+
+// RobotLink is the command channel. Telemetry does not travel here: it goes
+// over MQTT, so a robot that loses this stream keeps reporting its position.
+service RobotLink {
+  rpc Connect(stream RobotMessage) returns (stream ServerMessage);
+}
+
+message RobotMessage {
+  oneof body {
+    Hello hello = 1;
+    CommandAck ack = 2;
+    MissionEvent event = 3;
+  }
+}
+
+message ServerMessage {
+  oneof body {
+    Command command = 1;
+  }
+}
+
+message Hello {
+  string robot_id = 1;
+  string vendor = 2;
+}
+
+message Command {
+  string command_id = 1;
+  string mission_id = 2;
+  oneof action {
+    MoveTo move_to = 3;
+    Cancel cancel = 4;
+  }
+}
+
+message MoveTo {
+  double x = 1;
+  double y = 2;
+}
+
+message Cancel {}
+
+message CommandAck {
+  string command_id = 1;
+  string mission_id = 2;
+  bool accepted = 3;
+  string reason = 4;
+}
+
+message MissionEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_STARTED = 1;
+    KIND_COMPLETED = 2;
+    KIND_FAILED = 3;
+    KIND_CANCELED = 4;
+  }
+  string mission_id = 1;
+  Kind kind = 2;
+  string detail = 3;
+}

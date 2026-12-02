@@ -1,0 +1,45 @@
+# Local stack: broker, Redis, PostgreSQL, the server and 20 simulated robots.
+#
+#   FLEET_JWT_SECRET=$(openssl rand -hex 32) FLEET_USERS=ops:change-me:operator \
+#     docker compose -f deploy/docker-compose.yml up --build
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  redis:
+    image: redis:7-alpine
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: fleet
+      POSTGRES_DB: fleet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet"]
+      interval: 2s
+      retries: 15
+
+  fleetd:
+    build: ..
+    environment:
+      FLEET_JWT_SECRET: ${FLEET_JWT_SECRET:?set FLEET_JWT_SECRET}
+      FLEET_USERS: ${FLEET_USERS:?set FLEET_USERS}
+      FLEET_MQTT_URL: tcp://mosquitto:1883
+      FLEET_REDIS_ADDR: redis:6379
+      FLEET_DATABASE_URL: postgres://fleet:fleet@postgres:5432/fleet
+    ports:
+      - "8080:8080"
+    depends_on:
+      mosquitto: {condition: service_started}
+      redis: {condition: service_started}
+      postgres: {condition: service_healthy}
+
+  robots:
+    build: ..
+    entrypoint: ["robotsim", "-n", "20", "-broker", "tcp://mosquitto:1883", "-grpc", "fleetd:9090"]
+    environment:
+      FLEET_JWT_SECRET: ${FLEET_JWT_SECRET:?set FLEET_JWT_SECRET}
+    depends_on: [fleetd]
